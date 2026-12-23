@@ -8,6 +8,9 @@ It records:
 - **Targets, not just "acceptable" ranges.** Each preset is a starting point you can edit per tank, or re-apply to an existing tank from **Settings → Target preset** (only matching parameters change; you see the before/after first). Reef charts also show **natural seawater** as a faint hatched band for reference. It is not a target: reef tanks usually run alkalinity and nutrients above it on purpose.
 - **Swing alerts.** Give a parameter a **Max change/day** (reef presets: alkalinity 1 dKH, calcium 25 ppm) and you're warned when two readings less than 14 days apart move faster than that. For alkalinity, stability matters more than the exact number.
 - **Water tests and dosing** for each tank.
+- **Auto dosing** for products run by a dosing pump (**Doser** tab). Set the amount per day once, with a start date; change or pause it from any date. Nothing is written to the log: charts and the sync work out the daily amounts from the schedule and mark them *auto*, and doses you do log count as extras on top. Changes are marked on the parameter charts.
+  - **Container checks:** weigh the container on a kitchen scale (an unmarked bottle is fine; 1 g is counted as 1 ml) or enter its level. After 7 or more days the app compares what the pump delivered with the schedule, and alerts if it is off by more than 15% (and more than 2 g or ml).
+  - **Running low and calibration:** enter the empty container's weight to see how much is left and be warned a week ahead. A calibration reminder comes every 90 days. Both intervals can be changed per product.
 - **Maintenance as dedicated fields**: water changes (gallons or % of tank) and GFO replacements (grams, e.g. Rowaphos), each with its own column, dashboard tile and chart. Free-text notes are kept separately.
 - **A trend dashboard** with one chart per parameter. Each chart shades the target range, highlights out-of-range readings, and marks water changes, GFO changes and notes on the timeline. A water change volume chart is included. There are dosing charts too, and a time-range picker from 30 days to all.
 - **RODI filter tracking.** Each stage can alert on age, on gallons used, or on a TDS reading:
@@ -88,7 +91,7 @@ Keep the token out of the code repo. Set it only as a stack environment variable
 |---|---|
 | `digest.md` | Alerts; per tank, the latest value, target, status, 30-day range, 90-day mean and weekly trend for each parameter; recent husbandry; RODI stage status |
 | `parameters.csv` | One row per reading: date, tank, param, label, unit, value, targets, status |
-| `doses.csv` | One row per dose |
+| `doses.csv` | One row per dose. `source` is `manual`, or `auto` for each day of a dosing pump schedule (scheduled, not measured) |
 | `maintenance.csv` | Water changes (in gallons), GFO changes, events and notes |
 | `rodi_log.csv` | RODI log: batches made and TDS readings (`source` is `manual`, or `history` for estimated rows: past water changes and top-off backfill) |
 | `filters.csv` | RODI stages with days and gallons in use, % used, status and projected due date |

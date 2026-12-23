@@ -156,7 +156,7 @@ function currentAlerts() {
   const ctx = { config: s.config, entries: s.entries, rodiLogs: s.rodi, today: Logic.todayIn(TZ) };
   const cfg = s.config || Logic.DEFAULT_CONFIG;
   const alerts = Logic.filterAlerts(ctx, s.filters).filter((a) => a.lvl !== 'info');
-  cfg.tanks.forEach((t) => alerts.push(...Logic.paramAlerts(ctx, t.id)));
+  cfg.tanks.forEach((t) => alerts.push(...Logic.paramAlerts(ctx, t.id), ...Logic.doserAlerts(ctx, t.id)));
   return alerts;
 }
 const notifyConfigured = () => Boolean(NTFY_URL || WEBHOOK_URL);

@@ -95,6 +95,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 td .out{color:var(--crit);font-weight:600}
 .tablewrap{overflow:auto;max-height:70vh}
 .ev{display:inline-block;background:var(--surface-2);border-radius:6px;padding:0 6px;margin:1px 3px 1px 0;font-size:12px;color:var(--text-2)}
+.doser{grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));align-items:start}
 .filters{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
 .bar{height:8px;background:var(--surface-2);border-radius:5px;overflow:hidden;margin:4px 0 2px}
 .bar > div{height:100%;border-radius:5px;background:var(--good)}
@@ -123,6 +124,7 @@ td .out{color:var(--crit);font-weight:600}
       <button data-tab="dashboard">Dashboard</button>
       <button data-tab="log">Log entry</button>
       <button data-tab="history">History</button>
+      <button data-tab="doser">Doser</button>
       <button data-tab="rodi">RODI</button>
       <button data-tab="import">Import</button>
       <button data-tab="settings">Settings</button>
@@ -222,7 +224,7 @@ async function initDb(){
 }
 function allLoaded(){ return Object.values(S.loaded).every(Boolean); }
 let pendingRender=false;
-function isTyping(){ const a=document.activeElement; return a && ['INPUT','TEXTAREA','SELECT'].includes(a.tagName) && (S.tab==='log'||S.tab==='settings'||S.tab==='rodi'||S.tab==='import'); }
+function isTyping(){ const a=document.activeElement; return a && ['INPUT','TEXTAREA','SELECT'].includes(a.tagName) && (S.tab==='log'||S.tab==='settings'||S.tab==='doser'||S.tab==='rodi'||S.tab==='import'); }
 document.addEventListener('focusout',()=>{ setTimeout(()=>{ if(pendingRender && !isTyping()){ pendingRender=false; render(); } },150); });
 function renderStatus(msg){ $('#statusLine').textContent=msg||''; }
 
@@ -277,7 +279,7 @@ function chartSvg(el, opts){
   }
   if(opts.bars){
     const bw=Math.max(2,Math.min(10,iw/Math.max(30,span)*0.7));
-    pts.forEach(p=>{ const y=Y(p.v), h=Y(lo)-y; s+=`<rect x="${X(p.t)-bw/2}" y="${y}" width="${bw}" height="${Math.max(1,h)}" rx="${Math.min(2,bw/2)}" fill="var(--series)"/>`; });
+    pts.forEach(p=>{ const y=Y(p.v), h=Y(lo)-y; s+=`<rect x="${X(p.t)-bw/2}" y="${y}" width="${bw}" height="${Math.max(1,h)}" rx="${Math.min(2,bw/2)}" fill="var(--series)"${p.auto?' fill-opacity=".5"':''}/>`; });
   } else {
     const d=pts.map((p,i)=>(i?'L':'M')+X(p.t).toFixed(1)+','+Y(p.v).toFixed(1)).join('');
     s+=`<path d="${d}" fill="none" stroke="var(--series)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
@@ -291,6 +293,7 @@ function chartSvg(el, opts){
       const x=X(e.t);
       if(e.kind==='wc') s+=`<circle cx="${x}" cy="${ey}" r="3.5" fill="var(--series-3)" stroke="var(--surface)" stroke-width="1.5"/>`;
       else if(e.kind==='rowa') s+=`<path d="M${x},${ey-5} L${x+4.5},${ey+3} L${x-4.5},${ey+3}Z" fill="var(--series-2)" stroke="var(--surface)" stroke-width="1"/><line x1="${x}" x2="${x}" y1="${m.t}" y2="${m.t+ih}" stroke="var(--series-2)" stroke-opacity=".35" stroke-dasharray="2 3"/>`;
+      else if(e.kind==='dose') s+=`<path d="M${x},${ey-5} L${x+5},${ey} L${x},${ey+5} L${x-5},${ey}Z" fill="var(--accent)" stroke="var(--surface)" stroke-width="1"/><line x1="${x}" x2="${x}" y1="${m.t}" y2="${m.t+ih}" stroke="var(--accent)" stroke-opacity=".45" stroke-dasharray="2 3"/>`;
       else s+=`<rect x="${x-3}" y="${ey-3}" width="6" height="6" rx="1" fill="var(--muted)" stroke="var(--surface)" stroke-width="1"/>`;
     });
   }
@@ -335,6 +338,7 @@ function renderNav(){
   const fa=filterAlerts(); const crit=fa.filter(a=>a.lvl==='crit').length, warn=fa.filter(a=>a.lvl==='warn').length;
   document.querySelectorAll('#navSeg button').forEach(b=>{
     b.classList.toggle('on', b.dataset.tab===S.tab);
+    if(b.dataset.tab==='doser'){ const n=cfg().tanks.flatMap(t=>Logic.doserAlerts(ctx(),t.id)), c=n.filter(a=>a.lvl==='crit').length; b.innerHTML='Doser'+(n.length?`<span class="badge ${c?'':'warn'}">${n.length}</span>`:''); }
     if(b.dataset.tab==='rodi') b.innerHTML = 'RODI' + (crit?`<span class="badge">${crit}</span>`: warn?`<span class="badge warn">${warn}</span>`:'');
   });
   $('#tankSeg').classList.toggle('hide', S.tab==='rodi'||S.tab==='settings'||S.tab==='import'||!cfg().tanks.length);
@@ -344,25 +348,26 @@ function render(){
   const v=$('#view');
   tip.style.display='none';
   if(cfg().tanks.length && !cfg().tanks.some(t=>t.id===S.tank)) S.tank=cfg().tanks[0].id;
-  if(!cfg().tanks.length && ['dashboard','log','history'].includes(S.tab)) renderWelcome(v);
+  if(!cfg().tanks.length && ['dashboard','log','history','doser'].includes(S.tab)) renderWelcome(v);
   else if(S.tab==='dashboard') renderDashboard(v);
   else if(S.tab==='log') renderLog(v);
   else if(S.tab==='history') renderHistory(v);
+  else if(S.tab==='doser') renderDoser(v);
   else if(S.tab==='rodi') renderRodi(v);
   else if(S.tab==='import') renderImport(v);
   else renderSettings(v);
 }
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-tank]'); if(t){ S.tank=t.dataset.tank; S.editingId=null; saveUi(); render(); return; }
+  const t=e.target.closest('[data-tank]'); if(t){ S.tank=t.dataset.tank; S.editingId=null; S.doserForm=null; saveUi(); render(); return; }
   const n=e.target.closest('#navSeg [data-tab]'); if(n){ S.tab=n.dataset.tab; if(S.tab!=='log') S.editingId=null; location.hash=S.tab==='dashboard'?'':S.tab; render(); window.scrollTo(0,0); return; }
   const g=e.target.closest('[data-go]'); if(g){ S.tab=g.dataset.go; location.hash=S.tab; render(); window.scrollTo(0,0); }
 });
-window.addEventListener('hashchange',()=>{ const h=location.hash.slice(1); if(['dashboard','log','history','rodi','import','settings'].includes(h)&&h!==S.tab){ S.tab=h; render(); } });
+window.addEventListener('hashchange',()=>{ const h=location.hash.slice(1); if(['dashboard','log','history','doser','rodi','import','settings'].includes(h)&&h!==S.tab){ S.tab=h; render(); } });
 
 /* ------------------------------------------------------------------ dashboard */
 function renderDashboard(v){
   const t=tankCfg(), es=sortedEntries(t.id), today=todayStr();
-  const alerts=[...filterAlerts().filter(a=>a.lvl!=='info'), ...paramAlerts(t.id)];
+  const alerts=[...filterAlerts().filter(a=>a.lvl!=='info'), ...doserAlertsUi(t.id,true), ...paramAlerts(t.id)];
   let h='';
   if(S.db && !allLoaded() && !S.entries.length) { v.innerHTML='<div class="card muted">Loading your log…</div>'; return; }
   if(alerts.length) h+=`<div class="alerts">${alerts.map(a=>`<div class="alert ${a.lvl}"><span>${a.lvl==='crit'?'⛔':'⚠️'}</span><div>${a.html}</div></div>`).join('')}</div>`;
@@ -392,17 +397,19 @@ function renderDashboard(v){
     const gs=es.filter(e=>e.gfo), lastG=gs[gs.length-1];
     h+=`<div class="card tile"><div class="lbl"><span>GFO last replaced</span></div><div class="val">${lastG?daysBetween(lastG.date,today):'—'}<small>days ago</small></div><div class="sub">${lastG?`${fmtDate(lastG.date)} · ${gfoLabel(lastG)}`:'None logged'}${gs.length>1?`<br>${gs.length} changes logged`:''}</div></div>`;
   }
+  t.doses.forEach(d=>{ const s=Logic.autoStatus(d,today); if(!s) return;
+    h+=`<div class="card tile"><div class="lbl"><span>Auto dosing</span></div><div class="val">${s.perDay?fmtNum(s.perDay):'Off'}${s.perDay?`<small>${esc(d.unit)}/day</small>`:''}</div><div class="sub">${esc(d.label)}<br>${s.since?`${s.perDay?'Since':'Paused'} ${fmtDate(s.since)}`:`Starts ${fmtDate(s.next.from)}`}${s.daysLeft!=null?` · ~${s.daysLeft} days left`:''}</div></div>`; });
   h+='</div>';
 
   // toolbar
   h+=`<div class="toolbar"><span class="lab">Range</span><div class="seg sm" id="rangeSeg">${[['30','30 d'],['90','90 d'],['182','6 mo'],['365','1 yr'],['all','All']].map(([k,l])=>`<button data-range="${k}" class="${S.range===k?'on':''}">${l}</button>`).join('')}</div>
     <label class="legend" style="cursor:pointer"><input type="checkbox" id="evToggle" ${S.showEvents?'checked':''}> Show events</label>
     <div class="spacer"></div>
-    <div class="legend"><span><i style="width:16px;height:2px;background:var(--series)"></i>Reading</span><span><i style="width:12px;height:10px;background:var(--band);border:1px dashed var(--band-line)"></i>Target</span>${Logic.isReef(t)?`<span><i style="width:12px;height:10px;background:repeating-linear-gradient(45deg,transparent 0 2px,var(--ref) 2px 3px);opacity:.55"></i>Natural seawater</span>`:''}<span><i style="width:7px;height:7px;border-radius:50%;background:var(--crit)"></i>Out of range</span>${S.showEvents?`<span><i style="width:8px;height:8px;border-radius:50%;background:var(--series-3)"></i>Water change</span>${Logic.tracksGfo(t)?`<span><i style="width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:8px solid var(--series-2)"></i>GFO</span>`:''}<span><i style="width:7px;height:7px;background:var(--muted);border-radius:1px"></i>Note</span>`:''}</div></div>`;
+    <div class="legend"><span><i style="width:16px;height:2px;background:var(--series)"></i>Reading</span><span><i style="width:12px;height:10px;background:var(--band);border:1px dashed var(--band-line)"></i>Target</span>${Logic.isReef(t)?`<span><i style="width:12px;height:10px;background:repeating-linear-gradient(45deg,transparent 0 2px,var(--ref) 2px 3px);opacity:.55"></i>Natural seawater</span>`:''}<span><i style="width:7px;height:7px;border-radius:50%;background:var(--crit)"></i>Out of range</span>${S.showEvents?`<span><i style="width:8px;height:8px;border-radius:50%;background:var(--series-3)"></i>Water change</span>${Logic.tracksGfo(t)?`<span><i style="width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:8px solid var(--series-2)"></i>GFO</span>`:''}<span><i style="width:7px;height:7px;background:var(--muted);border-radius:1px"></i>Note</span>${t.doses.some(Logic.hasAuto)?'<span><i style="width:8px;height:8px;background:var(--accent);transform:rotate(45deg)"></i>Auto dosing change</span>':''}`:''}</div></div>`;
   h+='<div class="grid charts" id="chartGrid">';
   t.params.forEach(p=>{ h+=`<div class="card chart-card"><div class="chart-head"><h3>${esc(p.label)} <span class="muted small">${esc(p.unit)}</span></h3><span class="meta">Target ${fmtNum(p.low,p.dp)}–${fmtNum(p.high,p.dp)}${(r=>r?` · seawater ${fmtNum(r.low,p.dp)}–${fmtNum(r.high,p.dp)}`:'')(Logic.seawaterRef(t,p))}</span></div><div class="chart" data-param="${p.key}"></div></div>`; });
   if(es.some(e=>e.waterChange)) h+=`<div class="card chart-card"><div class="chart-head"><h3>Water changes <span class="muted small">gal</span></h3><span class="meta" data-wcsum></span></div><div class="chart" data-wc></div></div>`;
-  t.doses.forEach(d=>{ if(es.some(e=>e.doses&&e.doses[d.key]!=null)) h+=`<div class="card chart-card"><div class="chart-head"><h3>Dosing · ${esc(d.label)} <span class="muted small">${esc(d.unit)}</span></h3><span class="meta" data-dosesum="${d.key}"></span></div><div class="chart" data-dose="${d.key}"></div></div>`; });
+  t.doses.forEach(d=>{ if(Logic.hasAuto(d)||es.some(e=>e.doses&&e.doses[d.key]!=null)) h+=`<div class="card chart-card"><div class="chart-head"><h3>Dosing · ${esc(d.label)} <span class="muted small">${esc(d.unit)}</span></h3><span class="meta" data-dosesum="${d.key}"></span></div><div class="chart" data-dose="${d.key}"></div></div>`; });
   h+='</div>';
   v.innerHTML=h;
   v.querySelectorAll('#rangeSeg button').forEach(b=>b.onclick=()=>{ S.range=b.dataset.range; saveUi(); renderDashboard(v); });
@@ -422,6 +429,7 @@ function drawCharts(){
     if(e.gfo) events.push({t:tm,kind:'rowa',label:'GFO '+gfoLabel(e)});
     notesOf(e).forEach(n=>events.push({t:tm,kind:'note',label:n}));
   });
+  if(S.showEvents) t.doses.forEach(d=>Logic.autoChanges(d).forEach(c=>{ const tm=toMs(c.date); if(tm>=xMin&&tm<=xMax) events.push({t:tm,kind:'dose',label:c.text}); }));
   document.querySelectorAll('#chartGrid .chart[data-param]').forEach(el=>{
     const p=t.params.find(q=>q.key===el.dataset.param);
     const pts=inR.filter(e=>e.values&&e.values[p.key]!=null).map(e=>({t:toMs(e.date),v:e.values[p.key],d:e.date,note:e.note&&e.note.includes(p.key.toUpperCase())?e.note:''}));
@@ -434,8 +442,11 @@ function drawCharts(){
   });
   document.querySelectorAll('#chartGrid .chart[data-dose]').forEach(el=>{
     const d=t.doses.find(q=>q.key===el.dataset.dose);
-    const pts=inR.filter(e=>e.doses&&e.doses[d.key]!=null).map(e=>({t:toMs(e.date),v:e.doses[d.key],d:e.date}));
-    const sum=pts.reduce((s,p)=>s+p.v,0); const m=document.querySelector(`[data-dosesum="${d.key}"]`); if(m) m.textContent= pts.length?`${fmtNum(sum,0)} ${d.unit} total in range`:'';
+    const by={}, day=x=>by[x]=by[x]||{t:toMs(x),v:0,d:x,a:0,m:0};
+    inR.forEach(e=>{ if(e.doses&&e.doses[d.key]!=null){ const p=day(e.date); p.v+=e.doses[d.key]; p.m+=e.doses[d.key]; } });
+    Logic.autoDaily(d,msToStr(xMin),msToStr(xMax)).forEach(x=>{ const p=day(x.date); p.v+=x.v; p.a+=x.v; });
+    const pts=Object.values(by).sort((a,b)=>a.t-b.t).map(p=>({t:p.t,v:p.v,d:p.d,auto:p.a>0&&!p.m,note:p.a?(p.m?`${fmtNum(p.a)} auto + ${fmtNum(p.m)} manual`:'auto (scheduled)'):''}));
+    const sum=pts.reduce((s,p)=>s+p.v,0), autoSum=Object.values(by).reduce((s,p)=>s+p.a,0); const m=document.querySelector(`[data-dosesum="${d.key}"]`); if(m) m.textContent= pts.length?`${fmtNum(sum,sum<100?1:0)} ${d.unit} total in range${autoSum?` · ${fmtNum(autoSum,1)} auto`:''}`:'';
     chartSvg(el,{points:pts,dp:1,unit:d.unit,xMin,xMax,bars:true,title:d.label});
   });
 }
@@ -452,7 +463,7 @@ function renderLog(v){
   let h=`<div class="card"><h2>${e?'Edit entry':'New entry'} · ${esc(t.name)}</h2><form id="logForm" autocomplete="off">
   <fieldset><div class="row"><label class="f">Date<input type="date" name="date" required value="${e?e.date:todayStr()}"></label></div></fieldset>
   <fieldset><legend class="h">Test results</legend><div class="row">${t.params.map(p=>`<label class="f">${esc(p.label)} <span class="u">${esc(p.unit)} · target ${fmtNum(p.low,p.dp)}–${fmtNum(p.high,p.dp)}</span><input type="number" step="any" inputmode="decimal" name="v_${p.key}" value="${e&&e.values&&e.values[p.key]!=null?e.values[p.key]:''}"></label>`).join('')}</div></fieldset>
-  <fieldset><legend class="h">Dosing</legend><div class="row">${t.doses.map(d=>`<label class="f">${esc(d.label)} <span class="u">${esc(d.unit)}</span><input type="number" step="any" inputmode="decimal" name="d_${d.key}" value="${e&&e.doses&&e.doses[d.key]!=null?e.doses[d.key]:''}"></label>`).join('')}</div></fieldset>
+  <fieldset><legend class="h">Dosing</legend><div class="row">${t.doses.map(d=>`<label class="f">${esc(d.label)} <span class="u">${esc(d.unit)}${(r=>r?` · auto ${fmtNum(r)}/day, enter extras only`:'')(Logic.autoRate(d,e?e.date:todayStr()))}</span><input type="number" step="any" inputmode="decimal" name="d_${d.key}" value="${e&&e.doses&&e.doses[d.key]!=null?e.doses[d.key]:''}"></label>`).join('')}</div></fieldset>
   <fieldset><legend class="h">Maintenance</legend><div class="row">
     <label class="f">Water change <span class="u">gallons</span><input type="number" step="any" min="0" name="wc_gal" value="${wc&&wc.gallons!=null?wc.gallons:''}"></label>
     <label class="f">…or <span class="u">% of tank${t.volume?` (${fmtNum(t.volume,0)} gal)`:''}</span><input type="number" step="any" min="0" name="wc_pct" value="${wc&&wc.percent!=null?wc.percent:''}"></label>
@@ -532,6 +543,74 @@ function renderHistory(v){
     setTimeout(()=>URL.revokeObjectURL(a.href),1000);
   };
   bindEdit(v);
+}
+
+/* ------------------------------------------------------------------ doser */
+const doserAlertsUi = (tankId, link) => Logic.doserAlerts(ctx(), tankId).map(a=>({lvl:a.lvl, html:`<b>${esc(a.title)}</b> — ${esc(a.detail)}${link?' <a data-go="doser">Open Doser</a>':''}`}));
+async function saveDose(tankId, key, fn, msg){
+  const c=clean(cfg()), d=c.tanks.find(t=>t.id===tankId).doses.find(x=>x.key===key);
+  d.auto=Logic.autoOf(d); fn(d.auto);
+  if(!d.auto.rates.length && !d.auto.checks.length) delete d.auto;
+  const ok=await write(db=>db.doc('config/main').set(c), msg);
+  if(ok){ S.doserForm=null; render(); }
+}
+function renderDoser(v){
+  const t=tankCfg(), today=todayStr(), dis=S.canWrite?'':'disabled';
+  const alerts=doserAlertsUi(t.id,false), form=S.doserForm||{};
+  let h=alerts.length?`<div class="alerts">${alerts.map(a=>`<div class="alert ${a.lvl}"><span>${a.lvl==='crit'?'⛔':'⚠️'}</span><div>${a.html}</div></div>`).join('')}</div>`:'';
+  h+=`<div class="toolbar" style="margin-top:0"><h2 style="margin:0">${esc(t.name)} auto dosing</h2><span class="muted small">Set the daily amount once. Log entries are only for extra manual doses.</span></div>`;
+  if(!t.doses.length) h+='<div class="card muted">No dosing products yet. Add one under <a data-go="settings">Settings</a>.</div>';
+  h+='<div class="grid doser">';
+  [...t.doses].sort((a,b)=>Logic.hasAuto(b)-Logic.hasAuto(a)).forEach(d=>{
+    const a=Logic.autoOf(d), s=Logic.autoStatus(d,today), u=esc(d.unit), on=form.key===d.key?form.type:null, lu=esc(a.levelUnit);
+    h+=`<div class="card" data-dcard="${esc(d.key)}"><div class="chart-head"><h3>${esc(d.label)}</h3>${s?(s.perDay?'<span class="chip ok">✓ Running</span>':`<span class="chip na">${s.since?'Paused':'Not started'}</span>`):'<span class="chip na">Manual</span>'}</div>`;
+    if(s){
+      h+=`<div class="kv"><span>Amount</span><b>${s.perDay?`${fmtNum(s.perDay)} ${u}/day since ${fmtDate(s.since)}`:s.since?`paused since ${fmtDate(s.since)}`:'—'}</b></div>`;
+      if(s.next) h+=`<div class="kv"><span>Next change</span><b>${fmtNum(s.next.perDay)} ${u}/day from ${fmtDate(s.next.from)}</b></div>`;
+      if(s.remaining!=null) h+=`<div class="kv"><span>Left in container</span><b>about ${fmtNum(s.remaining,0)} ${u}${s.emptyOn?` · until ${fmtDate(s.emptyOn)}`:''}</b></div>`;
+      else h+=`<div class="small muted" style="margin-top:4px">${s.needsEmpty?'Add the empty container’s weight under Options to see how much is left.':a.levelUnit==='g'?'Weigh the container and log it to check the pump. An unmarked bottle is fine.':'Log the container’s level to track what’s left.'}</div>`;
+      if(s.cmp) h+=`<div class="kv"><span>Measured, ${s.cmp.days} days</span><b><span class="${s.cmp.off?'out':''}">${fmtNum(s.cmp.delivered,1)}</span> of ${fmtNum(s.cmp.expected,1)} ${u} scheduled${s.cmp.enough?` (${s.cmp.pct>0?'+':''}${Math.round(s.cmp.pct*100)}%)`:''}</b></div>${s.cmp.enough?'':'<div class="small muted">Too soon to judge: wait at least 7 days between checks.</div>'}`;
+      h+=`<div class="kv"><span>Calibrated</span><b>${s.calibratedOn?fmtDate(s.calibratedOn):'not logged'}${s.calDue?` · due ${fmtDate(s.calDue)}`:''}</b></div>`;
+    } else h+='<p class="small muted">Each dose is typed into the log.</p>';
+    if(on==='rate') h+=`<form class="inline-form" data-dform="rate"><div class="row"><label class="f">From<input type="date" name="from" value="${today}" required></label><label class="f">Amount <span class="u">${u}/day, 0 to pause</span><input type="number" step="any" min="0" inputmode="decimal" name="perDay" required></label></div><div class="actions"><button class="btn primary sm" type="submit">Save</button><button class="btn sm" type="button" data-dcancel>Cancel</button></div></form>`;
+    else if(on==='check') h+=`<form class="inline-form" data-dform="check"><div class="row"><label class="f">Date<input type="date" name="date" value="${today}" max="${today}" required></label>
+      <label class="f">Container now <span class="u">${lu}</span><input type="number" step="any" min="0" inputmode="decimal" name="before"></label>
+      <label class="f">After topping up <span class="u">${lu}, only if you did</span><input type="number" step="any" min="0" inputmode="decimal" name="after"></label></div>
+      <label class="small" style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" name="calibrated"> I calibrated the pump today</label>
+      <p class="small muted" style="margin:6px 0 0">${a.levelUnit==='g'?'Weigh it the same way each time (same cap, tubing out). 1 g is counted as 1 ml. ':''}Weigh or read it before calibrating, and again after if calibrating used some.</p>
+      <div class="actions"><button class="btn primary sm" type="submit">Save</button><button class="btn sm" type="button" data-dcancel>Cancel</button></div></form>`;
+    else if(on==='opts') h+=`<form class="inline-form" data-dform="opts"><div class="row"><label class="f">Track container by<select name="levelUnit" ${a.checks.length?'disabled':''}><option value="g" ${a.levelUnit==='g'?'selected':''}>Weight (g)</option>${d.unit!=='g'?`<option value="${u}" ${a.levelUnit!=='g'?'selected':''}>Level (${u||'units'})</option>`:''}</select></label>
+      <label class="f">Empty container <span class="u">${lu}</span><input type="number" step="any" min="0" name="emptyLevel" value="${a.emptyLevel??''}"></label>
+      <label class="f">Low warning <span class="u">days left</span><input type="number" min="0" name="lowDays" value="${a.lowDays}"></label>
+      <label class="f">Calibrate every <span class="u">days, 0 for off</span><input type="number" min="0" name="calDays" value="${a.calDays}"></label></div>
+      ${a.checks.length?'<p class="small muted" style="margin:6px 0 0">Delete the container checks to switch between weight and level.</p>':''}
+      <div class="actions"><button class="btn primary sm" type="submit">Save</button><button class="btn sm" type="button" data-dcancel>Cancel</button></div></form>`;
+    else h+=`<div class="actions" style="margin-top:10px">${s?`<button class="btn sm primary" data-dopen="check" ${dis}>Log container check</button><button class="btn sm" data-dopen="rate" ${dis}>Change or pause</button><button class="btn sm" data-dopen="opts" ${dis}>Options</button>`:`<button class="btn sm" data-dopen="rate" ${dis}>Set up auto dosing</button>`}</div>`;
+    if(a.rates.length||a.checks.length){
+      const rs=a.rates.map((r,i)=>({r,i})).sort((x,y)=>x.r.from<y.r.from?1:-1), checked=Logic.autoChecks(d);
+      const cs=a.checks.map((c,i)=>({c,i})).sort((x,y)=>x.c.date.localeCompare(y.c.date)).map((x,n)=>({...x,cmp:checked[n].cmp})).reverse();
+      h+=`<details class="small" style="margin-top:8px" ${form.open===d.key?'open':''}><summary class="muted" style="cursor:pointer">Schedule and checks (${rs.length+cs.length})</summary>
+      ${rs.map(({r,i})=>`<div class="kv" style="align-items:center;margin-top:4px"><span>${fmtDate(r.from)} · ${r.perDay>0?`${fmtNum(r.perDay)} ${u}/day`:'paused'}</span><button class="btn sm" data-ddel="rates:${i}">Delete</button></div>`).join('')}
+      ${cs.map(({c,i,cmp})=>`<div class="kv" style="align-items:center;margin-top:4px"><span>${fmtDate(c.date)} · ${[c.before!=null?`${fmtNum(c.before,1)} ${lu}`:'',c.after!=null?`topped up to ${fmtNum(c.after,1)} ${lu}`:'',c.calibrated?'calibrated':'',cmp&&cmp.enough?`${cmp.pct>0?'+':''}${Math.round(cmp.pct*100)}% vs schedule`:''].filter(Boolean).join(' · ')}</span><button class="btn sm" data-ddel="checks:${i}">Delete</button></div>`).join('')}</details>`;
+    }
+    h+='</div>';
+  });
+  h+='</div>';
+  v.innerHTML=h;
+  v.querySelectorAll('[data-dcard]').forEach(card=>{
+    const key=card.dataset.dcard;
+    card.querySelectorAll('[data-dopen]').forEach(b=>b.onclick=()=>{ S.doserForm={key,type:b.dataset.dopen}; renderDoser(v); });
+    card.querySelectorAll('[data-dcancel]').forEach(b=>b.onclick=()=>{ S.doserForm=null; renderDoser(v); });
+    card.querySelectorAll('[data-ddel]').forEach(b=>b.onclick=()=>confirmInline(b,'Delete?',()=>{ const [list,i]=b.dataset.ddel.split(':'); saveDose(t.id,key,a=>a[list].splice(+i,1),'Deleted'); }));
+    const f=card.querySelector('[data-dform]'); if(!f) return;
+    f.onsubmit=ev=>{ ev.preventDefault(); const fd=new FormData(f), type=f.dataset.dform;
+      if(type==='rate'){ const from=fd.get('from'), perDay=num(fd.get('perDay')); if(perDay==null) return;
+        saveDose(t.id,key,a=>{ a.rates=a.rates.filter(r=>r.from!==from); a.rates.push({from,perDay}); },'Schedule saved'); }
+      else if(type==='check'){ const c={date:fd.get('date'),before:num(fd.get('before')),after:num(fd.get('after')),calibrated:fd.get('calibrated')==='on'};
+        if(c.before==null&&c.after==null&&!c.calibrated){ toast('Enter a reading, or tick calibrated'); return; }
+        saveDose(t.id,key,a=>a.checks.push(c),'Check logged'); }
+      else saveDose(t.id,key,a=>{ if(fd.get('levelUnit')!=null) a.levelUnit=fd.get('levelUnit'); a.emptyLevel=num(fd.get('emptyLevel')); a.lowDays=num(fd.get('lowDays'))??7; a.calDays=num(fd.get('calDays'))??0; },'Options saved'); };
+  });
 }
 
 /* ------------------------------------------------------------------ RODI */
@@ -687,7 +766,7 @@ function renderSettings(v){
     ${t.params.map(p=>`<tr><td><input type="text" name="${t.id}_p_${p.key}_label" value="${esc(p.label)}"></td><td><input type="text" name="${t.id}_p_${p.key}_unit" value="${esc(p.unit)}"></td><td><input type="number" step="any" name="${t.id}_p_${p.key}_low" value="${p.low??''}"></td><td><input type="number" step="any" name="${t.id}_p_${p.key}_high" value="${p.high??''}"></td><td><input type="number" step="any" min="0" name="${t.id}_p_${p.key}_maxDaily" value="${p.maxDaily??''}"></td><td><input type="number" name="${t.id}_p_${p.key}_dp" value="${p.dp??1}"></td><td style="text-align:center"><input type="checkbox" name="${t.id}_p_${p.key}_rm" title="Hide this parameter (readings are kept)"></td></tr>`).join('')}
     <tr><td><input type="text" name="${t.id}_newp_label" placeholder="Add parameter…"></td><td><input type="text" name="${t.id}_newp_unit" placeholder="unit"></td><td><input type="number" step="any" name="${t.id}_newp_low"></td><td><input type="number" step="any" name="${t.id}_newp_high"></td><td><input type="number" step="any" min="0" name="${t.id}_newp_maxDaily"></td><td><input type="number" name="${t.id}_newp_dp" value="1"></td><td></td></tr></tbody></table>
     <table class="ptable" style="margin-top:10px"><thead><tr><th>Dosing product</th><th>Unit</th><th>Remove</th></tr></thead><tbody>
-    ${t.doses.map(d=>`<tr><td><input type="text" name="${t.id}_d_${d.key}_label" value="${esc(d.label)}"></td><td><input type="text" name="${t.id}_d_${d.key}_unit" value="${esc(d.unit)}"></td><td style="text-align:center"><input type="checkbox" name="${t.id}_d_${d.key}_rm"></td></tr>`).join('')}
+    ${t.doses.map(d=>`<tr><td><input type="text" name="${t.id}_d_${d.key}_label" value="${esc(d.label)}"></td><td><input type="text" name="${t.id}_d_${d.key}_unit" value="${esc(d.unit)}"></td><td style="text-align:center"><input type="checkbox" name="${t.id}_d_${d.key}_rm">${Logic.hasAuto(d)?' <span class="small muted">deletes its schedule</span>':''}</td></tr>`).join('')}
     <tr><td><input type="text" name="${t.id}_newd_label" placeholder="Add product…"></td><td><input type="text" name="${t.id}_newd_unit" placeholder="ml"></td><td></td></tr></tbody></table>
     <div class="actions" style="margin-top:10px"><button class="btn primary sm" type="submit">Save changes</button><div class="spacer"></div><button class="btn sm danger" type="button" data-deltank="${t.id}">Delete tank…</button></div></div>`;
   });
@@ -826,7 +905,7 @@ function renderImport(v){
 }
 
 /* ------------------------------------------------------------------ boot */
-(function(){ const h=location.hash.slice(1); if(['log','history','rodi','import','settings'].includes(h)) S.tab=h; })();
+(function(){ const h=location.hash.slice(1); if(['log','history','doser','rodi','import','settings'].includes(h)) S.tab=h; })();
 render();
 initDb();
 </script>
