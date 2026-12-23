@@ -1,4 +1,5 @@
-FROM node:22-alpine
+# Exact version so Dependabot can propose updates (.github/dependabot.yml).
+FROM node:22.24.0-alpine
 ENV NODE_ENV=production \
     PORT=8080 \
     DATA_DIR=/data \

@@ -1,0 +1,19 @@
+# Monthly version updates. Security updates are separate (Settings > Advanced Security).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: monthly
+    ignore:
+      # Move to a new Node major version deliberately (also update node-version in the workflows).
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
