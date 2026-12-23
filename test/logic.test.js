@@ -182,3 +182,48 @@ test('swing alert: fast alk change between close readings', () => {
   assert.equal(swings([mk('2026-11-01', 8.5), mk('2026-11-03', 9.8)]).length, 0); // 0.65/day
   assert.equal(swings([mk('2026-10-01', 8.0), mk('2026-10-20', 10)]).length, 0); // too far apart to compare
 });
+
+const pump = (auto) => ({ key: 'np', label: 'NP', unit: 'ml', auto });
+test('auto dosing: daily amounts follow rate changes and pauses', () => {
+  const d = pump({ rates: [{ from: '2026-12-30', perDay: 0 }, { from: '2026-12-22', perDay: 1.2 }, { from: '2026-12-25', perDay: 1.5 }] });
+  assert.equal(L.autoRate(d, '2026-12-21'), 0);
+  assert.equal(L.autoRate(d, '2026-12-22'), 1.2);
+  assert.equal(L.autoRate(d, '2026-12-25'), 1.5);
+  const days = L.autoDaily(d, '2026-01-01', '2027-01-05');
+  assert.equal(days.length, 8);
+  assert.equal(days[0].date, '2026-12-22');
+  assert.match(L.autoChanges(d)[1].text, /1\.2 → 1\.5 ml\/day/);
+  assert.match(L.autoChanges(d)[2].text, /paused/);
+  assert.equal(L.autoStatus({ key: 'x', label: 'X', unit: 'ml' }, '2026-12-23'), null);
+});
+test('auto dosing: weighed container without an empty weight still checks delivery', () => {
+  const rates = [{ from: '2026-12-22', perDay: 1.2 }];
+  const at = (before, date = '2027-01-12') => pump({ rates, checks: [{ date, before }, { date: '2026-12-23', before: 520 }] });
+  let s = L.autoStatus(at(496), '2027-01-12'); // 20 days x 1.2 = 24 g
+  assert.ok(Math.abs(s.cmp.expected - 24) < 1e-9);
+  assert.equal(s.cmp.delivered, 24); assert.equal(s.cmp.off, false);
+  assert.equal(s.remaining, null); assert.equal(s.needsEmpty, true);
+  assert.equal(L.autoStatus(at(501), '2027-01-12').cmp.off, true);
+  assert.equal(L.autoStatus(at(515, '2026-12-26'), '2026-12-26').cmp.off, false); // too soon
+});
+test('auto dosing: container forecast, low, empty, calibration alerts', () => {
+  const t = L.makeTank('Reef', 'reef', []);
+  t.doses = [pump({ rates: [{ from: '2026-12-22', perDay: 2 }], emptyLevel: 20, checks: [{ date: '2026-12-23', before: 30, after: 60, calibrated: true }] })];
+  const al = (today) => L.doserAlerts({ config: { tanks: [t] }, entries: [], rodiLogs: [], today }, t.id);
+  const s = L.autoStatus(t.doses[0], '2026-12-28');
+  assert.equal(s.remaining, 30); assert.equal(s.daysLeft, 15); assert.equal(s.emptyOn, '2027-01-12');
+  assert.equal(al('2026-12-28').length, 0);
+  assert.match(al('2027-01-05')[0].title, /running low/);
+  assert.equal(al('2027-01-12')[0].lvl, 'crit');
+  assert.ok(al('2027-03-23').some((a) => /calibration due/.test(a.title)));
+  t.doses[0].auto.rates.push({ from: '2027-01-01', perDay: 0 });
+  assert.equal(al('2027-03-23').length, 0); // paused
+});
+test('auto dosing: top-up and calibration reset the comparison', () => {
+  const d = pump({ rates: [{ from: '2026-01-01', perDay: 1 }], checks: [
+    { date: '2026-01-01', before: 100 }, { date: '2026-01-21', before: 60, after: 110, calibrated: true }, { date: '2026-01-31', before: 100 }] });
+  const c = L.autoChecks(d);
+  assert.equal(c[1].cmp.off, true); assert.equal(c[1].cmp.delivered, 40);
+  assert.equal(c[2].cmp.delivered, 10); assert.equal(c[2].cmp.off, false);
+  assert.equal(L.autoStatus(d, '2026-01-22').cmp, null);
+});

@@ -174,3 +174,13 @@ test('server: /api/sync pushes to the configured repo', async () => {
     assert.equal(JSON.parse(gh.head()['export.json']).entries.length, 3);
   } finally { proc.kill(); gh.server.close(); fs.rmSync(dataDir, { recursive: true, force: true }); }
 });
+
+test('auto dosing: scheduled days in doses.csv and the digest', () => {
+  const s = sampleState(), t = s.config.tanks[0];
+  t.doses.push({ key: 'np', label: 'NP', unit: 'ml', auto: { rates: [{ from: '2026-11-04', perDay: 1.2 }] } });
+  const f = Sync.buildFiles(s, '2026-11-06');
+  assert.match(f['doses.csv'], /^date,tank,product,label,unit,amount,source\n/);
+  assert.match(f['doses.csv'], /mg_dose,Magnesium,ml,90,manual/);
+  assert.equal(f['doses.csv'].match(/,np,NP,ml,1\.2,auto/g).length, 3);
+  assert.match(f['digest.md'], /- NP: 1\.2 ml\/day since 2026-11-04/);
+});
